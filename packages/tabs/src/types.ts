@@ -1,6 +1,9 @@
 export const TAB_PLACEMENTS = ['top', 'bottom', 'start', 'end'] as const;
 export type TabPlacement = (typeof TAB_PLACEMENTS)[number];
 
+export const TAB_ACTIVATIONS = ['automatic', 'manual'] as const;
+export type TabActivation = (typeof TAB_ACTIVATIONS)[number];
+
 /**
  * Payload dell'evento `it-tab-close` emesso da `it-tabs`.
  *

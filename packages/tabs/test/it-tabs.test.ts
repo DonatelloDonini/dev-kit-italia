@@ -2,6 +2,7 @@
 /// <reference types="mocha"/>
 
 import { html, fixture, expect, elementUpdated } from '@open-wc/testing';
+import { sendKeys } from '@web/test-runner-commands';
 import '../src/index.js';
 import type { ItTabs } from '../src/it-tabs.js';
 import type { ItTab } from '../src/it-tab.js';
@@ -253,6 +254,95 @@ describe('it-tabs — navigazione da tastiera', () => {
 
     expect(tabs[2].active).to.be.true;
     expect(tabs[0].active).to.be.false;
+  });
+});
+
+// ─── Attivazione manuale ─────────────────────────────────────────────────────
+
+describe('it-tabs — attivazione manuale', () => {
+  async function manualTabs() {
+    const el = await fixture<ItTabs>(html`
+      <it-tabs label="Test tabs" activation="manual" dismissible>
+        <it-tab slot="tab" panel="p1">Tab 1</it-tab>
+        <it-tab slot="tab" panel="p2">Tab 2</it-tab>
+        <it-tab slot="tab" panel="p3">Tab 3</it-tab>
+        <it-tab-panel name="p1">Contenuto pannello 1</it-tab-panel>
+        <it-tab-panel name="p2">Contenuto pannello 2</it-tab-panel>
+        <it-tab-panel name="p3">Contenuto pannello 3</it-tab-panel>
+      </it-tabs>
+    `);
+    await elementUpdated(el);
+
+    const tabs = [...el.querySelectorAll<ItTab>('it-tab')];
+    const panels = [...el.querySelectorAll<ItTabPanel>('it-tab-panel')];
+    const changes: string[] = [];
+    el.addEventListener('it-tabs-change', (e) => changes.push((e as CustomEvent).detail.panel));
+    tabs[0].focus();
+    return { el, tabs, panels, changes };
+  }
+
+  ['ArrowRight', 'ArrowDown', 'End'].forEach((key) => {
+    it(`${key} sposta il focus senza cambiare pannello`, async () => {
+      const { el, tabs, panels, changes } = await manualTabs();
+
+      await sendKeys({ press: key });
+      await elementUpdated(el);
+
+      expect(document.activeElement).to.equal(key === 'End' ? tabs[2] : tabs[1]);
+      expect(tabs[0].active).to.be.true;
+      expect(panels.map((panel) => panel.active)).to.deep.equal([true, false, false]);
+      expect(changes).to.deep.equal([]);
+    });
+  });
+
+  ['Enter', 'Space'].forEach((key) => {
+    it(`${key} attiva il tab con il focus`, async () => {
+      const { el, tabs, panels, changes } = await manualTabs();
+
+      await sendKeys({ press: 'ArrowRight' });
+      await sendKeys({ press: key });
+      await elementUpdated(el);
+
+      expect(tabs[1].getAttribute('aria-selected')).to.equal('true');
+      expect(panels.map((panel) => panel.active)).to.deep.equal([false, true, false]);
+      expect(changes).to.deep.equal(['p2']);
+    });
+  });
+
+  it('il click attiva il tab', async () => {
+    const { el, tabs, changes } = await manualTabs();
+
+    tabs[2].click();
+    await elementUpdated(el);
+
+    expect(tabs[2].active).to.be.true;
+    expect(changes).to.deep.equal(['p3']);
+  });
+
+  it('uscendo dalla tablist il tabindex torna sul tab attivo', async () => {
+    const { el, tabs } = await manualTabs();
+
+    await sendKeys({ press: 'ArrowRight' });
+    expect(tabs.map((tab) => tab.tabIndex)).to.deep.equal([-1, 0, -1]);
+
+    await sendKeys({ press: 'Tab' });
+    await elementUpdated(el);
+
+    expect(tabs).to.not.include(document.activeElement);
+    expect(tabs.map((tab) => tab.tabIndex)).to.deep.equal([0, -1, -1]);
+  });
+
+  it('Delete chiude il tab con il focus e lascia attivo quello selezionato', async () => {
+    const { el, tabs, changes } = await manualTabs();
+
+    await sendKeys({ press: 'ArrowRight' });
+    await sendKeys({ press: 'Delete' });
+    await elementUpdated(el);
+
+    expect(tabs[1].isConnected).to.be.false;
+    expect(document.activeElement).to.equal(tabs[2]);
+    expect(tabs[0].active).to.be.true;
+    expect(changes).to.deep.equal([]);
   });
 });
 

@@ -5,7 +5,7 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 import { BaseComponent, RovingTabindexController, dispatchCancelable } from '@italia/globals';
 import type { ItTab } from './it-tab.js';
 import type { ItTabPanel } from './it-tab-panel.js';
-import type { TabPlacement, ItTabCloseEventDetail } from './types.js';
+import type { TabActivation, TabPlacement, ItTabCloseEventDetail } from './types.js';
 
 import styles from './it-tabs.scss';
 
@@ -130,6 +130,16 @@ export class ItTabs extends BaseComponent {
   @property({ type: String, reflect: true })
   placement: TabPlacement = 'top';
 
+  /**
+   * Quando attivare il tab raggiunto da tastiera.
+   * - `automatic` (default): frecce, Home e End spostano il focus e mostrano subito il pannello
+   * - `manual`: frecce, Home e End spostano solo il focus; il pannello si mostra con Invio o Spazio
+   *
+   * Il click attiva sempre il tab.
+   */
+  @property({ type: String, reflect: true })
+  activation: TabActivation = 'automatic';
+
   // ─── Internal state ───────────────────────────────────────────────────────
 
   /**
@@ -167,7 +177,10 @@ export class ItTabs extends BaseComponent {
    */
   protected rovingTabindex = new RovingTabindexController<ItTab>(this, {
     getItems: () => this._tabs,
-    onSelect: (tab) => this._selectTab(tab),
+    // Il controller chiama onSelect solo per la navigazione da tastiera.
+    onSelect: (tab) => {
+      if (this.activation !== 'manual') this._selectTab(tab);
+    },
     selectOnFocus: true,
     // Home/End should activate tabs per WAI-ARIA for this component.
     selectOnHomeEnd: true,
@@ -180,12 +193,14 @@ export class ItTabs extends BaseComponent {
   override connectedCallback(): void {
     super.connectedCallback?.();
     this.addEventListener('keydown', this._onKeyDown);
+    this.addEventListener('focusout', this._onFocusOut);
     this.addEventListener('it-tab-select', this._onTabSelect as EventListener);
     this.addEventListener('it-tab-close-request', this._onTabCloseRequest as EventListener);
   }
 
   override disconnectedCallback(): void {
     this.removeEventListener('keydown', this._onKeyDown);
+    this.removeEventListener('focusout', this._onFocusOut);
     this.removeEventListener('it-tab-select', this._onTabSelect as EventListener);
     this.removeEventListener('it-tab-close-request', this._onTabCloseRequest as EventListener);
     super.disconnectedCallback?.();
@@ -471,6 +486,20 @@ export class ItTabs extends BaseComponent {
 
     // Delega navigazione + aggiornamento tabindex + selezione (via onSelect) al controller.
     this.rovingTabindex.handleKeydown(currentTab, e);
+  };
+
+  /**
+   * Con l'attivazione manuale il focus può uscire dalla tablist da un tab non attivo:
+   * il tabindex torna sul tab attivo, così rientrando con Tab si riparte da lì.
+   */
+  private _onFocusOut = (e: FocusEvent): void => {
+    if (this.activation !== 'manual') return;
+
+    const tabs = this._tabs;
+    if (tabs.includes(e.relatedTarget as ItTab)) return;
+
+    const activeIndex = tabs.findIndex((tab) => tab.active);
+    if (activeIndex !== -1) this.rovingTabindex.updateTabindices(activeIndex);
   };
 
   // ─── Slot change handlers ────────────────────────────────────────────────
